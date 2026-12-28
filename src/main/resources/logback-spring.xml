@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<configuration>
+    <include resource="org/springframework/boot/logging/logback/defaults.xml"/>
+    <include resource="org/springframework/boot/logging/logback/console-appender.xml"/>
+
+    <springProperty scope="context" name="appName" source="spring.application.name" defaultValue="person-api"/>
+    <springProperty scope="context" name="lokiUrl" source="app.loki.url"
+                    defaultValue="http://localhost:3100/loki/api/v1/push"/>
+
+    <!-- Ships logs to Loki over HTTP; labels: app + level (drives the Grafana "logs by level" dashboard). -->
+    <appender name="LOKI" class="com.github.loki4j.logback.Loki4jAppender">
+        <batch>
+            <timeoutMs>1000</timeoutMs>
+        </batch>
+        <http>
+            <url>${lokiUrl}</url>
+        </http>
+        <labels>
+            app=${appName}
+            host=${HOSTNAME:-local}
+            level=%level
+        </labels>
+        <message class="ch.qos.logback.classic.PatternLayout">
+            <pattern>${FILE_LOG_PATTERN}</pattern>
+        </message>
+    </appender>
+
+    <root level="INFO">
+        <appender-ref ref="CONSOLE"/>
+        <appender-ref ref="LOKI"/>
+    </root>
+</configuration>

@@ -1,0 +1,14 @@
+# Throwaway test-only secrets; the real app has no defaults and refuses to start without its own.
+app:
+  security:
+    jwt-secret: test-only-signing-key-0123456789-abcdefghijklmnop
+    max-failed-attempts: 5
+    clients:
+      - id: person-client
+        secret: test-client-secret-1234
+        scopes: [persons.read, persons.write]
+      - id: reader
+        secret: reader-client-secret-1234
+        scopes: [persons.read]
+  loki:
+    url: http://localhost:1/unused
