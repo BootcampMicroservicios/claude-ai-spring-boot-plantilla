@@ -13,9 +13,11 @@ env: ## create .env with generated secrets (an existing .env is kept)
 run: env ## build with Skaffold and start the stack
 	skaffold run --cache-artifacts=false
 
-dev: env ## rebuild on change; the stack is stopped on exit
-	-skaffold dev --cache-artifacts=false
-	docker compose down
+# Ctrl-C reaches make and the recipe shell together: make stops after the current line, so the
+# teardown must live in the same shell, in an EXIT trap (INT/TERM exit first so the trap runs once).
+dev: env ## rebuild on change; the stack is stopped on exit, including Ctrl-C
+	@trap 'docker compose down' EXIT; trap 'exit 130' INT TERM; \
+	skaffold dev --cache-artifacts=false
 
 down: ## stop the stack (keeps Loki/Grafana volumes); `docker compose down -v` wipes them
 	docker compose down
