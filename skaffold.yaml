@@ -1,0 +1,20 @@
+apiVersion: skaffold/v4beta13
+kind: Config
+metadata:
+  name: person-api
+
+# Skaffold builds the app image; Docker Compose runs the whole stack
+# (person-api + Loki + Grafana). The compose file consumes the tag that
+# Skaffold just built through APP_IMAGE.
+build:
+  local:
+    push: false
+    useBuildkit: true
+  artifacts:
+    - image: person-api
+      docker:
+        dockerfile: Dockerfile
+      hooks:
+        after:
+          - command: ["sh", "-c", "APP_IMAGE=\"$SKAFFOLD_IMAGE\" docker compose up -d --no-build"]
+            dir: .

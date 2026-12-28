@@ -1,0 +1,57 @@
+spring:
+  application:
+    name: person-api
+  datasource:
+    url: jdbc:h2:mem:persondb;DB_CLOSE_DELAY=-1
+    username: sa
+    password:
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  h2:
+    console:
+      enabled: false
+  data:
+    web:
+      pageable:
+        default-page-size: 20
+        max-page-size: 100
+
+server:
+  shutdown: graceful
+
+app:
+  security:
+    issuer: http://person-api
+    audience: person-api
+    # No defaults on purpose: the app refuses to start without real secrets.
+    # JWT_SECRET: >= 32 bytes, e.g. `openssl rand -base64 48`.
+    jwt-secret: ${JWT_SECRET:}
+    token-ttl: 1h
+    max-failed-attempts: 10
+    failed-attempts-window: 1m
+    clients:
+      - id: ${API_CLIENT_ID:person-client}
+        secret: ${API_CLIENT_SECRET:}
+        scopes: [persons.read, persons.write]
+
+  loki:
+    url: ${LOKI_URL:http://localhost:3100/loki/api/v1/push}
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+logging:
+  level:
+    com.example.person: INFO
+    # Constraint violations would otherwise log field values (emails) from the database driver.
+    org.hibernate.engine.jdbc.spi.SqlExceptionHelper: "OFF"
+    org.hibernate.orm.jdbc.error: "OFF"
