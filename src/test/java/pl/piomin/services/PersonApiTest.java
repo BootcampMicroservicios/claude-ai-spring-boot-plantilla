@@ -129,6 +129,8 @@ class PersonApiTest {
     void exposesOnlyHealthWithoutToken() {
         send(HttpMethod.GET, "/actuator/health/readiness", null, null).expectStatus().isOk();
         send(HttpMethod.GET, "/actuator/info", null, null).expectStatus().isUnauthorized();
+        // The H2 console exists only with the local profile
+        send(HttpMethod.GET, "/h2-console/", null, null).expectStatus().isUnauthorized();
     }
 
     private long create(String email) {

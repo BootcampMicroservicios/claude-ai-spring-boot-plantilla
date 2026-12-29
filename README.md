@@ -1,4 +1,4 @@
-# Person REST API (v1.0.0)
+# Person REST API (v1.0.1)
 
 Spring Boot 4.2 / Java 25 API secured as an OAuth2 resource server (JWT from Keycloak), with H2 in memory, logs in Loki and a Grafana dashboard. The plugin documentation follows [below](#spring-boot-plugin-for-claude-code-v121).
 
@@ -51,6 +51,18 @@ curl http://localhost:8080/api/v1/persons -H "Authorization: Bearer $TOKEN"
 | DELETE | `/api/v1/persons/{id}` | |
 
 Errors are Problem Details (RFC 9457). Only `/actuator/health/**` is public.
+
+## H2 console (local profile)
+
+The Compose stack runs with the `local` profile, which enables the H2 web console at http://localhost:8080/h2-console, outside the bearer-token chain (the console has its own login). Connect with:
+
+| Field | Value |
+|-------|-------|
+| JDBC URL | `jdbc:h2:mem:persons` |
+| User Name | `sa` |
+| Password | *(empty)* |
+
+The table is `PERSON`. Without the `local` profile the console does not exist. It runs arbitrary SQL, so never enable it outside your machine.
 
 ## Test
 

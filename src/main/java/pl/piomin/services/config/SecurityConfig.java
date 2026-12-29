@@ -6,9 +6,13 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.boot.autoconfigure.condition.ConditionalOnBooleanProperty;
 import org.springframework.boot.security.autoconfigure.actuate.web.servlet.EndpointRequest;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
+import org.springframework.core.Ordered;
+import org.springframework.core.annotation.Order;
 import org.springframework.http.HttpMethod;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
@@ -31,6 +35,21 @@ public class SecurityConfig {
 
     public SecurityConfig(JsonMapper mapper) {
         this.mapper = mapper;
+    }
+
+    /** Only with the local profile: the H2 console has its own login form, so it skips the bearer-token chain. */
+    @Bean
+    @Order(Ordered.HIGHEST_PRECEDENCE)
+    @ConditionalOnBooleanProperty("spring.h2.console.enabled")
+    SecurityFilterChain h2ConsoleSecurityFilterChain(HttpSecurity http,
+            @Value("${spring.h2.console.path:/h2-console}") String path) {
+        return http
+                .securityMatcher(path + "/**")
+                .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
+                // The console posts forms with its own session token and renders inside frames
+                .csrf(csrf -> csrf.disable())
+                .headers(headers -> headers.frameOptions(frame -> frame.sameOrigin()))
+                .build();
     }
 
     @Bean
