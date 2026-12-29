@@ -1,0 +1,647 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>JWT con Keycloak</title>
+<meta name="claude:search" content="Presentación apaisada de diez diapositivas sobre JWT con Keycloak y Spring Security: anatomía del access y del refresh token, los pasos internos de Keycloak al emitir, el login con Authorization Code y PKCE desde un front web y desde una app móvil, la validación en un OAuth2 Resource Server, la renovación, la revocación y la rotación de claves. Diagramas de secuencia y de flujo con fragmentos de configuración. Se recorre con flechas o botones, como un deck técnico.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#10191e);--ink:light-dark(#121212,#eef3f5);--mut:light-dark(#4b5a61,#a7b6bd);--red:light-dark(#e3120b,#ff5b4f);--sl:light-dark(#2e6f8e,#7cc3e3);--pn:light-dark(#e3ecf0,#18272f);--rl:light-dark(#c8d5db,#2c3d46);--gr:light-dark(#d5dfe4,#0a1115)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--gr);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;display:flex;flex-direction:column;overflow:hidden}
+.deck{flex:1;display:flex;overflow-x:auto;overflow-y:hidden;scroll-snap-type:x mandatory;scrollbar-width:none}
+.deck::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;height:100%;scroll-snap-align:start;display:grid;place-items:center;padding:16px}
+.fr{width:min(100%,calc((100dvh - 88px) * 16 / 9));aspect-ratio:16/9;container-type:inline-size;background:var(--bg);overflow:auto;padding:2.8cqi 3.4cqi 1.8cqi;display:flex;flex-direction:column;gap:1.3cqi;font-size:max(13px,1.1cqi);line-height:1.42}
+.tab{align-self:flex-start;background:var(--red);color:#fff;font-weight:600;font-size:max(13px,1cqi);padding:.3em .8em}
+h1,h2{font-family:"Source Serif 4",Georgia,serif;font-weight:600;line-height:1.05;margin:0}
+h1{font-size:max(30px,3.9cqi)}
+h2{font-size:max(24px,2.45cqi)}
+h3{font-size:1.12em;margin:0 0 .45em;font-weight:700}
+p{margin:0 0 .6em}
+ul{margin:0;padding-left:1.1em}li{margin-bottom:.4em}
+a{color:var(--sl)}
+.cols{display:grid;gap:2.2cqi;flex:1;align-items:start}
+.cols>*+*{border-left:1px solid var(--rl);padding-left:2.2cqi}
+.src{margin-top:auto;font-size:max(13px,.88cqi);color:var(--mut);border-top:1px solid var(--rl);padding-top:.7cqi}
+pre{background:var(--pn);padding:1cqi 1.2cqi;margin:0 0 .8em;font:max(13px,.92cqi)/1.45 "JetBrains Mono",ui-monospace,monospace;overflow-x:auto}
+pre,code,svg .m{font-variant-ligatures:none}
+code{font-family:"JetBrains Mono",ui-monospace,monospace;font-size:.92em;overflow-wrap:anywhere}
+.c{color:var(--mut)}
+.r{color:var(--red)}.s{color:var(--sl)}.mu{color:var(--mut)}
+.lead{font-size:1.25em;line-height:1.38}
+.note{font-size:.92em;color:var(--mut)}
+.big{font-family:"Source Serif 4",Georgia,serif;font-weight:600;font-size:2.4em;line-height:1;color:var(--red)}
+figure{margin:0}
+figure svg{width:100%;height:auto;display:block}
+figcaption{font-size:.9em;color:var(--mut);margin-top:.4em}
+svg text{fill:currentColor}
+svg .bx{fill:var(--bg);stroke:var(--ink);stroke-width:1.2}
+svg .pn{fill:var(--pn)}
+svg .ac{fill:var(--bg);stroke:var(--red);stroke-width:2.4}
+svg .ln{stroke:currentColor;stroke-width:1.3;fill:none}
+svg .lr{stroke:var(--red);stroke-width:1.6;fill:none}
+svg .ds{stroke-dasharray:5 4}
+svg .tm{fill:var(--mut)}svg .tr{fill:var(--red)}svg .ts{fill:var(--sl)}svg .tw{fill:#fff}
+svg .b{font-weight:600}
+svg .h text{paint-order:stroke;stroke:var(--bg);stroke-width:4px;stroke-linejoin:round}
+.w72 svg{width:66%;margin-inline:auto}.w85 svg{width:85%;margin-inline:auto}
+svg .m{font-family:"JetBrains Mono",ui-monospace,monospace}
+svg .fs{fill:var(--sl)}svg .fr2{fill:var(--red)}
+.t{width:100%;border-collapse:collapse}
+.t th{text-align:left;font-weight:700;border-bottom:2px solid var(--ink);padding:.35em .8em .35em 0;vertical-align:bottom}
+.t td{border-bottom:1px solid var(--rl);padding:.45em .8em .45em 0;vertical-align:top}
+.cover{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.08fr);gap:3cqi;align-items:center;flex:1}
+.line{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:3px solid var(--red);margin-top:.6cqi}
+.line a{position:relative;padding:1.3cqi 1.2cqi 0 0;color:inherit;text-decoration:none;display:block}
+.line a::before{content:"";position:absolute;top:-10.5px;left:0;width:12px;height:12px;border-radius:50%;background:var(--bg);border:3px solid var(--red)}
+.line b{display:block;font-size:1.08em}
+.line span{color:var(--mut);font-size:.92em}
+.line a:hover b{color:var(--red)}
+.risk{counter-reset:k;list-style:none;padding:0}
+.risk li{border-bottom:1px solid var(--rl);padding:.25em 0 .55em;margin:0}
+.risk b{display:block}
+.chk{list-style:none;padding:0}
+.chk li{padding-left:1.5em;position:relative}
+.chk li::before{content:"";position:absolute;left:0;top:.38em;width:.75em;height:.42em;border-left:3px solid var(--sl);border-bottom:3px solid var(--sl);transform:rotate(-45deg)}
+.nav{height:56px;flex:none;display:flex;align-items:center;justify-content:center;gap:10px;padding:0 16px;background:var(--bg);border-top:1px solid var(--rl)}
+.nav button{min-width:44px;height:44px;border:1px solid var(--rl);background:var(--bg);color:var(--ink);font:600 15px Inter,system-ui,sans-serif;padding:0 14px;cursor:pointer}
+.nav button:hover{border-color:var(--ink)}
+#cnt{min-width:16ch;text-align:center;font-variant-numeric:tabular-nums;font-size:15px}
+button:focus-visible,a:focus-visible{outline:3px solid var(--sl);outline-offset:2px}
+@media (max-width:820px){
+ .w72 svg,.w85 svg{width:100%}
+ .slide{place-items:start;overflow-y:auto;padding:0}
+ .fr{width:100%;aspect-ratio:auto;min-height:100%;overflow:visible;padding:20px 16px 24px;font-size:15px;gap:14px}
+ h1{font-size:32px}h2{font-size:25px}
+ .cols,.cover{grid-template-columns:minmax(0,1fr)!important}
+ .cols>*+*{border-left:0;padding-left:0;border-top:1px solid var(--rl);padding-top:14px}
+ .dia{overflow-x:auto}.dia svg{min-width:700px}
+ pre{font-size:13px;padding:10px 12px}
+ .line{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:14px}
+ .line a{padding:14px 12px 0 0}
+ .src,.tab{font-size:13px}
+ #fs{display:none}
+}
+@media (max-width:600px){.t{font-size:14px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--rl)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:7.5em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7em;margin-inline-start:-7.5em;white-space:normal;font-weight:600}.stack td:empty{display:none}}
+@media (prefers-reduced-motion:reduce){.deck{scroll-behavior:auto}}
+</style>
+<script>new MutationObserver(()=>{for(const c of document.querySelectorAll('.stack td:not([data-l])')){let i=0,p=c;while(p=p.previousElementSibling)i+=p.colSpan;c.dataset.l=c.closest('table').rows[0].cells[i]?.textContent||''}}).observe(document,{childList:true,subtree:true})</script>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+<marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" fill="currentColor"/></marker>
+<marker id="arr" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0L10 5L0 10z" style="fill:var(--red)"/></marker>
+</defs></svg>
+
+<main class="deck" id="deck" tabindex="-1">
+
+<!-- Portada -->
+<section class="slide" id="portada" aria-roledescription="diapositiva" aria-label="Portada">
+<div class="fr">
+ <span class="tab">Exposición técnica · Keycloak + Spring Security</span>
+ <div class="cover">
+  <div>
+   <h1>JWT con Keycloak: cómo se emite, se valida, se renueva y se revoca un token</h1>
+   <p class="lead" style="margin-top:1.1em">La API ya no crea tokens. Keycloak autentica al usuario desde el front web o la app móvil, firma el token con su clave privada y la API Persons solo lo verifica con la clave pública.</p>
+   <p class="note">Basado en la rama <code>feature/person-api-jwt-keycloak-loki</code> (v1.0.2): Keycloak 26.8.4 con el realm <code>persons</code>, Spring Boot 4.2 como OAuth2 Resource Server y los scopes <code>persons.read</code> y <code>persons.write</code>.</p>
+  </div>
+  <figure>
+   <svg viewBox="0 0 600 400" role="img" aria-label="Un access token real emitido por Keycloak, dividido en cabecera, carga útil y firma RS256">
+    <rect width="600" height="400" rx="14" class="pn"/>
+    <text x="32" y="46" font-size="16" class="b">Access token del realm persons</text>
+    <text x="568" y="46" font-size="13" text-anchor="end" class="tm">RS256 · caduca en 300 s</text>
+    <text x="32" y="92" font-size="15" class="m ts b">eyJhbGciOiJSUzI1NiIsInR5cCIgOiAiSldUIiwia2lk</text>
+    <text x="32" y="114" font-size="15" class="m ts b">IiA6ICI0cU1oR00xZGZrQk5zSWlhdEZQbG54Rk…<tspan class="tm">.</tspan></text>
+    <text x="32" y="152" font-size="15" class="m">eyJleHAiOjE3OTg1NDU0NTksImlhdCI6MTc5ODU0</text>
+    <text x="32" y="174" font-size="15" class="m">NTE1OSwianRpIjoidHJydGNjOmMxM2E0ZGU1LTk5</text>
+    <text x="32" y="196" font-size="15" class="m">NmQtZGMyOC1jZDFmLTlhMTFjNGEzZTU5NyIsImlz…<tspan class="tm">.</tspan></text>
+    <text x="32" y="234" font-size="15" class="m tr b">4PWw-Dg2Xrc_C5RFn2386q40uXrPf6GtAfuXFvO7uK…</text>
+    <path d="M482 78V118" style="stroke:var(--sl)" stroke-width="3"/>
+    <text x="494" y="94" font-size="14" class="b ts">Cabecera</text>
+    <text x="494" y="111" font-size="12" class="tm">alg · kid</text>
+    <path d="M482 138V200" stroke="currentColor" stroke-width="3"/>
+    <text x="494" y="160" font-size="14" class="b">Carga útil</text>
+    <text x="494" y="177" font-size="12" class="tm">iss · aud · azp</text>
+    <text x="494" y="193" font-size="12" class="tm">scope · exp</text>
+    <path d="M482 220V240" style="stroke:var(--red)" stroke-width="3"/>
+    <text x="494" y="230" font-size="14" class="b tr">Firma</text>
+    <text x="494" y="246" font-size="12" class="tm">RSA-SHA256</text>
+    <line x1="32" y1="278" x2="568" y2="278" style="stroke:var(--rl)"/>
+    <text x="32" y="306" font-size="13" class="m">firma = RS256(cabecera + "." + carga, clave privada del realm)</text>
+    <text x="32" y="332" font-size="13" class="tm">La API lo comprueba con la clave pública que Keycloak publica en</text>
+    <text x="32" y="352" font-size="13" class="m tm">/realms/persons/protocol/openid-connect/certs</text>
+    <text x="32" y="380" font-size="13" class="tm">Token real del cliente persons-writer, recortado con «…».</text>
+   </svg>
+  </figure>
+ </div>
+ <nav class="line" aria-label="Recorrido de la exposición">
+  <a href="#keycloak-interno"><b>Emisión</b><span>lo que Keycloak hace por dentro en /token</span></a>
+  <a href="#front-web"><b>Front y móvil</b><span>Authorization Code + PKCE paso a paso</span></a>
+  <a href="#validacion"><b>Validación</b><span>Spring comprueba firma, iss, aud y scope</span></a>
+  <a href="#administracion"><b>Renovar y revocar</b><span>refresh token, sesiones, logout y claves</span></a>
+ </nav>
+</div>
+</section>
+
+<!-- Piezas -->
+<section class="slide" id="piezas" aria-roledescription="diapositiva" aria-label="Piezas del sistema">
+<div class="fr">
+ <span class="tab">Piezas</span>
+ <h2>Tres actores con un papel cada uno: el cliente pide, Keycloak emite y la API solo verifica</h2>
+ <figure class="dia w72">
+  <svg viewBox="-2 0 964 396" role="img" aria-label="El front web y la app móvil hacen login en Keycloak, reciben tokens y llaman a la API con Bearer; la API descarga las claves públicas de Keycloak">
+   <rect x="0" y="112" width="200" height="170" rx="10" fill="none" style="stroke:var(--rl)" stroke-width="1.5"/>
+   <text x="12" y="132" font-size="12" class="b tm">Clientes públicos</text>
+   <rect x="12" y="142" width="176" height="58" class="bx" rx="5"/><text x="100" y="167" font-size="13" text-anchor="middle" class="b">Front web (SPA)</text><text x="100" y="186" font-size="11" text-anchor="middle" class="tm">navegador · JavaScript</text>
+   <rect x="12" y="210" width="176" height="58" class="bx" rx="5"/><text x="100" y="235" font-size="13" text-anchor="middle" class="b">App móvil</text><text x="100" y="254" font-size="11" text-anchor="middle" class="tm">iOS · Android</text>
+
+   <rect x="330" y="0" width="630" height="200" rx="10" class="ac" style="fill:none"/>
+   <text x="342" y="21" font-size="13" class="b tr">Keycloak 26 · realm persons · emite y firma</text>
+   <g font-size="12" text-anchor="middle">
+    <rect x="342" y="34" width="196" height="72" class="bx" rx="5"/><text x="440" y="56" class="b">Clientes</text><text x="440" y="75" font-size="11" class="tm">persons-reader · persons-writer</text><text x="440" y="92" font-size="11" class="tm">persons-cli · (persons-web)</text>
+    <rect x="548" y="34" width="196" height="72" class="bx" rx="5"/><text x="646" y="56" class="b">Client scopes</text><text x="646" y="75" font-size="11" class="tm">persons.read · persons.write</text><text x="646" y="92" font-size="11" class="tm">mapper audience → aud</text>
+    <rect x="754" y="34" width="196" height="72" class="bx" rx="5"/><text x="852" y="56" class="b">Usuarios</text><text x="852" y="75" font-size="11" class="tm">demo · hash de la contraseña</text><text x="852" y="92" font-size="11" class="tm">acciones requeridas</text>
+    <rect x="342" y="116" width="196" height="72" class="bx" rx="5"/><text x="440" y="138" class="b">Sesiones</text><text x="440" y="157" font-size="11" class="tm">user session (sid)</text><text x="440" y="174" font-size="11" class="tm">client session · idle 30 min</text>
+    <rect x="548" y="116" width="196" height="72" class="ac" rx="5"/><text x="646" y="138" class="b">Claves del realm</text><text x="646" y="157" font-size="11" class="tr">RS256 privada → access</text><text x="646" y="174" font-size="11" class="tm">HS512 → refresh</text>
+    <rect x="754" y="116" width="196" height="72" class="bx" rx="5"/><text x="852" y="138" class="b">Endpoints OIDC</text><text x="852" y="157" font-size="11" class="m tm">/auth · /token · /certs</text><text x="852" y="174" font-size="11" class="m tm">/logout · /revoke</text>
+   </g>
+
+   <rect x="330" y="290" width="630" height="100" rx="10" fill="none" style="stroke:var(--rl)" stroke-width="1.5"/>
+   <text x="948" y="310" font-size="13" text-anchor="end" class="b">API Persons · Spring Boot · solo verifica</text>
+   <g font-size="11" text-anchor="middle">
+    <rect x="342" y="320" width="140" height="58" class="bx" rx="5"/><text x="412" y="344" class="b">BearerToken</text><text x="412" y="360" class="b">AuthenticationFilter</text>
+    <rect x="502" y="320" width="140" height="58" class="ac" rx="5"/><text x="572" y="344" class="b">JwtDecoder</text><text x="572" y="360" class="tr">firma · iss · aud · exp</text>
+    <rect x="662" y="320" width="140" height="58" class="bx" rx="5"/><text x="732" y="344" class="b">Converter</text><text x="732" y="360" class="tm">scope → SCOPE_*</text>
+    <rect x="822" y="320" width="128" height="58" class="bx" rx="5"/><text x="886" y="344" class="b">Authorization</text><text x="886" y="360" class="tm">→ controlador</text>
+    <line x1="482" y1="349" x2="500" y2="349" class="ln" marker-end="url(#ar)"/><line x1="642" y1="349" x2="660" y2="349" class="ln" marker-end="url(#ar)"/><line x1="802" y1="349" x2="820" y2="349" class="ln" marker-end="url(#ar)"/>
+   </g>
+
+   <g font-size="12" class="h">
+    <line x1="200" y1="150" x2="328" y2="96" class="ln" marker-end="url(#ar)"/><text x="262" y="80" text-anchor="middle" class="b">1 login</text><text x="262" y="94" text-anchor="middle" font-size="11" class="tm">code + PKCE</text>
+    <line x1="328" y1="150" x2="202" y2="182" class="ln ds" marker-end="url(#ar)"/><text x="250" y="152" font-size="11">2 tokens</text>
+    <line x1="200" y1="244" x2="328" y2="330" class="lr" marker-end="url(#arr)"/><text x="200" y="322" class="b tr">3 Bearer</text><text x="200" y="337" font-size="11" class="tr">access token</text>
+    <line x1="572" y1="318" x2="572" y2="190" class="lr ds" marker-end="url(#arr)"/><text x="580" y="248" font-size="11" class="tr b">4 JWKS /certs</text><text x="580" y="264" font-size="11" class="tm">al arrancar y si llega un kid nuevo</text>
+   </g>
+  </svg>
+  <figcaption>En rojo, cada petición a la API: no llama a Keycloak salvo para descargar las claves públicas.</figcaption>
+ </figure>
+ <div class="cols" style="grid-template-columns:repeat(3,minmax(0,1fr));flex:none">
+  <div><h3>Cliente</h3><p>Pide el token y lo envía como Bearer. Un front o una app no pueden guardar un secreto: se protegen con PKCE.</p></div>
+  <div><h3 class="r">Keycloak (Authorization Server)</h3><p>Autentica, guarda la sesión y firma. Solo él tiene la clave privada y puede renovar o revocar.</p></div>
+  <div><h3>API (Resource Server)</h3><p>Comprueba el token con la clave pública y decide por scope: <code>persons.read</code> para GET, <code>persons.write</code> para el resto.</p></div>
+ </div>
+ <p class="src">Repositorio: <code>keycloak/persons-realm.json</code>, <code>SecurityConfig.java</code>, <code>application.yml</code>. persons-web no existe en el realm de la demo: es el cliente que habría que añadir para el front (diapositiva 5).</p>
+</div>
+</section>
+
+<!-- Anatomía -->
+<section class="slide" id="anatomia" aria-roledescription="diapositiva" aria-label="Anatomía del token de Keycloak">
+<div class="fr">
+ <span class="tab">Anatomía</span>
+ <h2>Keycloak entrega dos JWT con papeles distintos: el access lo lee cualquier API y el refresh solo lo entiende Keycloak</h2>
+ <div class="cols" style="grid-template-columns:minmax(0,.8fr) minmax(0,1.5fr) minmax(0,1fr)">
+  <div>
+   <h3 class="s">Cabecera</h3>
+<pre>{
+  "alg": "RS256",
+  "typ": "JWT",
+  "kid": "4qMhGM1d…560_Dw"
+}</pre>
+   <p><code>kid</code> dice qué clave del realm firmó: la API busca esa clave pública en el JWKS, y así Keycloak puede rotar claves.</p>
+  </div>
+  <div>
+   <h3>Carga útil (token real de persons-writer)</h3>
+<pre>{
+  "exp": 1798545439,   <span class="c">← iat + 300 s</span>
+  "iat": 1798545139,
+  "jti": "trrtcc:eb46fa02-…",  <span class="c">← id único</span>
+  "iss": "http://localhost:8081/realms/persons",
+  "aud": "persons-api",    <span class="c">← mapper audience</span>
+  "sub": "c9acb9f0-…",     <span class="c">← id del usuario</span>
+  "typ": "Bearer",
+  "azp": "persons-writer", <span class="c">← cliente que lo pidió</span>
+  "scope": "persons.write persons.read"
+}</pre>
+   <p class="note">Con login de usuario se añade <code>sid</code>. El token de <code>persons-cli</code> no trae <code>sub</code>: al realm le falta el scope <code>basic</code>.</p>
+  </div>
+  <div>
+   <h3 class="r">Firma</h3>
+<pre>RSASSA-PKCS1-v1_5(
+  SHA-256(
+    b64url(cabecera) + "." +
+    b64url(carga)),
+  clave privada RSA)</pre>
+   <p>Verificar solo requiere la clave pública: ninguna API puede <b>emitir</b> tokens. Base64URL no cifra: la carga se lee en jwt.io.</p>
+  </div>
+ </div>
+ <table class="t stack" style="flex:none">
+  <thead><tr><th></th><th>Access token</th><th>Refresh token</th></tr></thead>
+  <tbody>
+   <tr><td><b>Firma</b></td><td>RS256, clave privada del realm (verificable con la pública)</td><td>HS512, clave simétrica que solo tiene Keycloak</td></tr>
+   <tr><td><b>aud · destino</b></td><td><code>persons-api</code> · la API, en cada petición</td><td>el propio realm · solo <code>/token</code> de Keycloak</td></tr>
+   <tr><td><b>Vida en la demo</b></td><td>300 s (<code>expires_in</code>)</td><td>1800 s (<code>refresh_expires_in</code>), lo que dure la sesión inactiva</td></tr>
+  </tbody>
+ </table>
+ <p class="src">Tokens reales del Keycloak local, decodificados. El refresh es un JWT, pero el cliente debe tratarlo como opaco.</p>
+</div>
+</section>
+
+<!-- Flujo interno -->
+<section class="slide" id="keycloak-interno" aria-roledescription="diapositiva" aria-label="Flujo interno de Keycloak">
+<div class="fr">
+ <span class="tab">Emisión · dentro de Keycloak</span>
+ <h2>En cada petición a /token, Keycloak recorre diez pasos antes de devolver un token firmado</h2>
+ <figure class="dia w85">
+  <svg viewBox="-2 0 964 290" role="img" aria-label="Diez pasos internos de Keycloak: autenticar al cliente, validar el grant, autenticar al usuario, acciones requeridas, crear sesiones, resolver scopes, ejecutar mappers, firmar access, firmar refresh y responder; con los errores de los primeros pasos">
+   <g font-size="12" text-anchor="middle">
+    <rect x="0" y="20" width="176" height="84" class="bx" rx="5"/><text x="88" y="44" class="b">1 Autentica al cliente</text><text x="88" y="64" font-size="11" class="tm">client_secret, o PKCE</text><text x="88" y="80" font-size="11" class="tm">si es público</text>
+    <rect x="196" y="20" width="176" height="84" class="bx" rx="5"/><text x="284" y="44" class="b">2 Valida el grant</text><text x="284" y="64" font-size="11" class="tm">¿flujo habilitado</text><text x="284" y="80" font-size="11" class="tm">en este cliente?</text>
+    <rect x="392" y="20" width="176" height="84" class="bx" rx="5"/><text x="480" y="44" class="b">3 Autentica al usuario</text><text x="480" y="64" font-size="11" class="tm">flujo browser o direct grant</text><text x="480" y="80" font-size="11" class="tm">contraseña · OTP · bloqueo</text>
+    <rect x="588" y="20" width="176" height="84" class="bx" rx="5"/><text x="676" y="44" class="b">4 Acciones requeridas</text><text x="676" y="64" font-size="11" class="tm">verificar email,</text><text x="676" y="80" font-size="11" class="tm">cambiar contraseña…</text>
+    <rect x="784" y="20" width="176" height="84" class="bx" rx="5"/><text x="872" y="44" class="b">5 Crea sesiones</text><text x="872" y="64" font-size="11" class="tm">user session (sid)</text><text x="872" y="80" font-size="11" class="tm">+ client session</text>
+    <line x1="176" y1="62" x2="194" y2="62" class="ln" marker-end="url(#ar)"/><line x1="372" y1="62" x2="390" y2="62" class="ln" marker-end="url(#ar)"/><line x1="568" y1="62" x2="586" y2="62" class="ln" marker-end="url(#ar)"/><line x1="764" y1="62" x2="782" y2="62" class="ln" marker-end="url(#ar)"/>
+    <text x="88" y="124" font-size="11" class="tr m">401 unauthorized_client</text>
+    <text x="284" y="124" font-size="11" class="tr m">400 unauthorized_client</text>
+    <text x="480" y="124" font-size="11" class="tr m">400 invalid_grant</text>
+    <text x="676" y="124" font-size="11" class="tr">400 «Account is not fully set up»</text>
+    <path d="M872 104V146H88V164" class="ln" marker-end="url(#ar)"/>
+    <rect x="0" y="166" width="176" height="84" class="bx" rx="5"/><text x="88" y="190" class="b">6 Resuelve scopes</text><text x="88" y="210" font-size="11" class="tm">default + optional pedidos</text><text x="88" y="226" font-size="11" class="tm">∩ los permitidos</text>
+    <rect x="196" y="166" width="176" height="84" class="bx" rx="5"/><text x="284" y="190" class="b">7 Ejecuta mappers</text><text x="284" y="210" font-size="11" class="tm">audience → aud</text><text x="284" y="226" font-size="11" class="tm">roles, email, sub…</text>
+    <rect x="392" y="166" width="176" height="84" class="ac" rx="5"/><text x="480" y="190" class="b">8 Firma el access</text><text x="480" y="210" font-size="11" class="tr">RS256 · clave activa (kid)</text><text x="480" y="226" font-size="11" class="tm">exp = ahora + 300 s</text>
+    <rect x="588" y="166" width="176" height="84" class="bx" rx="5"/><text x="676" y="190" class="b">9 Firma el refresh</text><text x="676" y="210" font-size="11" class="tm">HS512 · typ Refresh</text><text x="676" y="226" font-size="11" class="tm">ligado al sid</text>
+    <rect x="784" y="166" width="176" height="84" class="bx" rx="5"/><text x="872" y="190" class="b">10 Responde</text><text x="872" y="210" font-size="11" class="tm">JSON con los tokens</text><text x="872" y="226" font-size="11" class="tm">+ evento LOGIN</text>
+    <line x1="176" y1="208" x2="194" y2="208" class="ln" marker-end="url(#ar)"/><line x1="372" y1="208" x2="390" y2="208" class="ln" marker-end="url(#ar)"/><line x1="568" y1="208" x2="586" y2="208" class="ln" marker-end="url(#ar)"/><line x1="764" y1="208" x2="782" y2="208" class="ln" marker-end="url(#ar)"/>
+    <text x="480" y="276" font-size="11" class="tm">client_credentials se salta 3 y 4, usa el usuario de servicio del cliente y no firma refresh (paso 9).</text>
+   </g>
+  </svg>
+ </figure>
+ <table class="t stack" style="flex:none">
+  <thead><tr><th>Grant</th><th>Paso 3: cómo se autentica el usuario</th><th>Refresh</th><th>En la demo</th></tr></thead>
+  <tbody>
+   <tr><td><b>authorization_code + PKCE</b></td><td>Flujo <i>browser</i>: página de login o cookie SSO <code>KEYCLOAK_IDENTITY</code></td><td>Sí</td><td>Falta (persons-web)</td></tr>
+   <tr><td><b>password</b></td><td>Flujo <i>direct grant</i>: la app envía usuario y contraseña</td><td>Sí</td><td><code>persons-cli</code> + <code>demo</code></td></tr>
+   <tr><td><b>client_credentials</b></td><td>No hay usuario: service account del cliente</td><td>No</td><td><code>persons-reader</code>, <code>-writer</code></td></tr>
+  </tbody>
+ </table>
+ <p class="src">Pasos según el modelo de Keycloak (authentication flows, client scopes, protocol mappers, realm keys). Errores en rojo comprobados con la colección Postman.</p>
+</div>
+</section>
+
+<!-- Front web -->
+<section class="slide" id="front-web" aria-roledescription="diapositiva" aria-label="Login desde el front web">
+<div class="fr">
+ <span class="tab">Front web · Authorization Code + PKCE</span>
+ <h2>El front nunca ve la contraseña: redirige a Keycloak, recibe un código de un solo uso y lo canjea con su code_verifier</h2>
+ <div class="cols" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+  <figure class="dia">
+   <svg viewBox="-2 0 904 520" role="img" aria-label="Diagrama de secuencia: el usuario abre la SPA, la SPA redirige a Keycloak con code_challenge, el usuario hace login, Keycloak devuelve un código, la SPA lo canjea con el code_verifier, recibe los tokens y llama a la API, que valida con el JWKS">
+    <g font-size="13" text-anchor="middle">
+     <rect x="0" y="0" width="140" height="46" class="bx" rx="5"/><text x="70" y="28" class="b">Usuario</text>
+     <rect x="230" y="0" width="140" height="46" class="bx" rx="5"/><text x="300" y="20" class="b">SPA</text><text x="300" y="37" font-size="11" class="tm">navegador</text>
+     <rect x="480" y="0" width="160" height="46" class="ac" rx="5"/><text x="560" y="20" class="b">Keycloak</text><text x="560" y="37" font-size="11" class="tm">realm persons</text>
+     <rect x="740" y="0" width="160" height="46" class="bx" rx="5"/><text x="820" y="28" class="b">API Persons</text>
+    </g>
+    <g class="ln ds" stroke-width="1"><line x1="70" y1="46" x2="70" y2="512"/><line x1="300" y1="46" x2="300" y2="512"/><line x1="560" y1="46" x2="560" y2="512"/><line x1="820" y1="46" x2="820" y2="512"/></g>
+    <g font-size="12" text-anchor="middle" class="h">
+     <line x1="70" y1="78" x2="298" y2="78" class="ln" marker-end="url(#ar)"/><text x="185" y="71">1 abre la app · «Entrar»</text>
+     <rect x="308" y="90" width="236" height="30" class="pn" rx="4"/><text x="426" y="110" font-size="11" class="m">2 verifier aleatorio · challenge = S256</text>
+     <line x1="300" y1="146" x2="558" y2="146" class="ln" marker-end="url(#ar)"/><text x="430" y="139" class="m" font-size="11">3 GET /auth?code_challenge&amp;state</text>
+     <line x1="560" y1="182" x2="72" y2="182" class="ln ds" marker-end="url(#ar)"/><text x="315" y="175">4 página de login (o SSO si ya hay cookie)</text>
+     <line x1="70" y1="218" x2="558" y2="218" class="ln" marker-end="url(#ar)"/><text x="315" y="211">5 usuario + contraseña (+ OTP) · solo a Keycloak</text>
+     <rect x="568" y="228" width="200" height="30" class="pn" rx="4"/><text x="668" y="248" font-size="11">6 crea sesión · código 60 s</text>
+     <line x1="560" y1="284" x2="302" y2="284" class="ln ds" marker-end="url(#ar)"/><text x="430" y="277" class="m" font-size="11">7 302 redirect_uri?code&amp;state</text>
+     <line x1="300" y1="320" x2="558" y2="320" class="lr" marker-end="url(#arr)"/><text x="430" y="313" class="m tr b" font-size="11">8 POST /token code + verifier</text>
+     <rect x="568" y="330" width="200" height="30" class="ac" rx="4"/><text x="668" y="350" font-size="11" class="b">9 S256(verifier) = challenge ✓</text>
+     <line x1="560" y1="386" x2="302" y2="386" class="ln ds" marker-end="url(#ar)"/><text x="430" y="379" font-size="11">10 access 300 s + refresh + id_token</text>
+     <line x1="300" y1="424" x2="818" y2="424" class="lr" marker-end="url(#arr)"/><text x="560" y="417" class="m tr b" font-size="11">11 GET /api/v1/persons · Bearer access</text>
+     <rect x="682" y="436" width="208" height="30" class="pn" rx="4"/><text x="786" y="456" font-size="11">12 firma con JWKS en caché</text>
+     <line x1="820" y1="492" x2="302" y2="492" class="ln ds" marker-end="url(#ar)"/><text x="560" y="485" class="m" font-size="11">13 200 + página de personas</text>
+    </g>
+   </svg>
+   <figcaption>Un código robado en el paso 7 no sirve: sin el code_verifier, que nunca sale del navegador, Keycloak rechaza el canje.</figcaption>
+  </figure>
+  <div>
+   <h3>Cliente que falta en el realm</h3>
+<pre>{
+  "clientId": "persons-web",
+  "publicClient": true,
+  "standardFlowEnabled": true,
+  "redirectUris": ["http://localhost:5173/*"],
+  "webOrigins": ["http://localhost:5173"], <span class="c">← CORS</span>
+  "attributes": {
+    "pkce.code.challenge.method": "S256"
+  },
+  "defaultClientScopes":
+    ["basic", "persons.read", "persons.write"]
+}</pre>
+   <ul>
+    <li>Tokens en memoria, no en <code>localStorage</code> (XSS). <code>keycloak-js</code> u <code>oidc-client-ts</code> ya lo hacen.</li>
+    <li>Más seguro aún: un <b>BFF</b> que canjea en el servidor y da una cookie HttpOnly.</li>
+   </ul>
+  </div>
+ </div>
+ <p class="src">RFC 7636 (PKCE) y OAuth 2.0 for Browser-Based Apps. El cliente persons-web es una propuesta: no está en <code>persons-realm.json</code>.</p>
+</div>
+</section>
+
+<!-- Móvil -->
+<section class="slide" id="movil" aria-roledescription="diapositiva" aria-label="Login desde la app móvil">
+<div class="fr">
+ <span class="tab">App móvil · navegador del sistema + PKCE</span>
+ <h2>La app abre el login en el navegador del sistema, recupera el código por su esquema propio y guarda el refresh en el almacén seguro del teléfono</h2>
+ <div class="cols" style="grid-template-columns:minmax(0,2fr) minmax(0,1fr)">
+  <figure class="dia">
+   <svg viewBox="-2 0 904 520" role="img" aria-label="Diagrama de secuencia móvil: la app abre el navegador del sistema con PKCE, el usuario se autentica en Keycloak, el código vuelve por el esquema de la app, la app canjea el código, guarda el refresh en Keychain o Keystore, llama a la API y renueva el token cuando caduca">
+    <g font-size="13" text-anchor="middle">
+     <rect x="0" y="0" width="150" height="46" class="bx" rx="5"/><text x="75" y="20" class="b">App móvil</text><text x="75" y="37" font-size="11" class="tm">AppAuth</text>
+     <rect x="225" y="0" width="160" height="46" class="bx" rx="5"/><text x="305" y="20" class="b">Navegador</text><text x="305" y="37" font-size="11" class="tm">del sistema</text>
+     <rect x="480" y="0" width="160" height="46" class="ac" rx="5"/><text x="560" y="20" class="b">Keycloak</text><text x="560" y="37" font-size="11" class="tm">realm persons</text>
+     <rect x="740" y="0" width="160" height="46" class="bx" rx="5"/><text x="820" y="28" class="b">API Persons</text>
+    </g>
+    <g class="ln ds" stroke-width="1"><line x1="75" y1="46" x2="75" y2="512"/><line x1="305" y1="46" x2="305" y2="512"/><line x1="560" y1="46" x2="560" y2="512"/><line x1="820" y1="46" x2="820" y2="512"/></g>
+    <g font-size="12" text-anchor="middle" class="h">
+     <rect x="8" y="58" width="220" height="30" class="pn" rx="4"/><text x="118" y="78" font-size="11" class="m">1 verifier · challenge = S256</text>
+     <line x1="75" y1="112" x2="303" y2="112" class="ln" marker-end="url(#ar)"/><text x="190" y="105" font-size="11">2 abre /auth (Custom Tabs, ASWeb…)</text>
+     <line x1="305" y1="146" x2="558" y2="146" class="ln" marker-end="url(#ar)"/><text x="432" y="139" font-size="11" class="m">3 GET /auth?code_challenge</text>
+     <line x1="560" y1="180" x2="307" y2="180" class="ln ds" marker-end="url(#ar)"/><text x="432" y="173" font-size="11">4 login · el usuario teclea aquí</text>
+     <line x1="305" y1="214" x2="558" y2="214" class="ln" marker-end="url(#ar)"/><text x="432" y="207" font-size="11">5 credenciales (+ biometría / OTP)</text>
+     <line x1="560" y1="250" x2="77" y2="250" class="ln ds" marker-end="url(#ar)"/><text x="318" y="243" font-size="11" class="m">6 com.example.persons:/callback?code</text>
+     <line x1="75" y1="286" x2="558" y2="286" class="lr" marker-end="url(#arr)"/><text x="318" y="279" font-size="11" class="m tr b">7 POST /token code + verifier</text>
+     <line x1="560" y1="320" x2="77" y2="320" class="ln ds" marker-end="url(#ar)"/><text x="318" y="313" font-size="11">8 access + refresh (offline_access opcional)</text>
+     <rect x="8" y="330" width="230" height="30" class="ac" rx="4"/><text x="123" y="350" font-size="11" class="b">9 refresh → Keychain / Keystore</text>
+     <line x1="75" y1="386" x2="818" y2="386" class="lr" marker-end="url(#arr)"/><text x="447" y="379" font-size="11" class="m tr b">10 Bearer access · GET /api/v1/persons</text>
+     <line x1="820" y1="414" x2="77" y2="414" class="ln ds" marker-end="url(#ar)"/><text x="447" y="430" font-size="11">11 200 … y a los 300 s, 401 invalid_token</text>
+     <line x1="75" y1="458" x2="558" y2="458" class="ln" marker-end="url(#ar)"/><text x="318" y="451" font-size="11" class="m">12 POST /token grant_type=refresh_token</text>
+     <line x1="560" y1="494" x2="77" y2="494" class="ln ds" marker-end="url(#ar)"/><text x="318" y="487" font-size="11">13 access nuevo + refresh nuevo (se reemplaza)</text>
+    </g>
+   </svg>
+   <figcaption>La contraseña se teclea en el navegador del sistema: la app no la ve ni puede leer la página, a diferencia de un WebView.</figcaption>
+  </figure>
+  <div>
+   <h3>Diferencias con la web</h3>
+   <ul>
+    <li><b>Redirección:</b> esquema propio o, mejor, un App Link / Universal Link verificado, que otra app no puede secuestrar.</li>
+    <li><b>Nada de client_secret:</b> el binario se descompila. Cliente público con PKCE, como la SPA.</li>
+    <li><b>Almacenamiento:</b> refresh en Keychain (iOS) o Keystore (Android), con biometría si hace falta.</li>
+    <li><b>Sesiones largas:</b> <code>offline_access</code> da un refresh que sobrevive a la sesión SSO (30 días por defecto).</li>
+    <li><b>Librerías:</b> AppAuth-iOS, AppAuth-Android, <code>react-native-app-auth</code>.</li>
+   </ul>
+  </div>
+ </div>
+ <p class="src">RFC 8252 (OAuth 2.0 for Native Apps). Esquema de URL y bundle id de ejemplo. Paso 11: lo que responde esta API con un token caducado.</p>
+</div>
+</section>
+
+<!-- Validación -->
+<section class="slide" id="validacion" aria-roledescription="diapositiva" aria-label="Validación en la API">
+<div class="fr">
+ <span class="tab">Validación · Spring Resource Server</span>
+ <h2>La API valida cada token sin hablar con Keycloak: firma por kid, caducidad, emisor, audiencia y después el scope de la ruta</h2>
+ <figure class="dia w72">
+  <svg viewBox="-2 0 964 290" role="img" aria-label="Flujo de validación en Spring: Bearer, firma con la clave del JWKS por kid, exp, iss, aud, conversión del scope en authorities y autorización por ruta, con salidas 401 y 403">
+   <g font-size="12" text-anchor="middle">
+    <rect x="0" y="62" width="96" height="60" class="bx" rx="5"/><text x="48" y="88" class="b">Petición</text><text x="48" y="105" font-size="11" class="tm">/api/**</text>
+    <line x1="96" y1="92" x2="112" y2="92" class="ln" marker-end="url(#ar)"/>
+    <path d="M170 50L226 92L170 134L114 92Z" class="bx"/><text x="170" y="88" font-size="11" class="b">¿Bearer</text><text x="170" y="103" font-size="11" class="b">presente?</text>
+    <line x1="226" y1="92" x2="242" y2="92" class="ln" marker-end="url(#ar)"/>
+    <rect x="244" y="62" width="130" height="60" class="ac" rx="5"/><text x="309" y="86" class="b">Firma RS256</text><text x="309" y="104" font-size="11" class="tr">clave del JWKS por kid</text>
+    <line x1="374" y1="92" x2="390" y2="92" class="ln" marker-end="url(#ar)"/>
+    <rect x="392" y="62" width="120" height="60" class="bx" rx="5"/><text x="452" y="86" class="b">exp · nbf</text><text x="452" y="104" font-size="11" class="tm">margen de 60 s</text>
+    <line x1="512" y1="92" x2="528" y2="92" class="ln" marker-end="url(#ar)"/>
+    <rect x="530" y="62" width="120" height="60" class="bx" rx="5"/><text x="590" y="86" class="b">iss · aud</text><text x="590" y="104" font-size="11" class="tm">aud = persons-api</text>
+    <line x1="650" y1="92" x2="666" y2="92" class="ln" marker-end="url(#ar)"/>
+    <rect x="668" y="62" width="130" height="60" class="bx" rx="5"/><text x="733" y="86" class="b">scope → SCOPE_*</text><text x="733" y="104" font-size="11" class="tm">JwtAuthenticationToken</text>
+    <line x1="798" y1="92" x2="814" y2="92" class="ln" marker-end="url(#ar)"/>
+    <path d="M884 46L954 92L884 138L816 92Z" class="bx"/><text x="884" y="88" font-size="11" class="b">¿scope de</text><text x="884" y="103" font-size="11" class="b">la ruta?</text>
+    <line x1="884" y1="46" x2="884" y2="20" class="ln" marker-end="url(#ar)"/><text x="874" y="16" text-anchor="end" font-size="12" class="b">sí → controlador (200 / 201 / 204)</text>
+    <line x1="170" y1="134" x2="170" y2="218" class="lr" marker-end="url(#arr)"/><text x="178" y="180" text-anchor="start" font-size="11" class="tr">no</text>
+    <line x1="309" y1="122" x2="309" y2="218" class="lr" marker-end="url(#arr)"/><text x="317" y="180" text-anchor="start" font-size="11" class="tr">kid o firma mal</text>
+    <line x1="452" y1="122" x2="452" y2="218" class="lr" marker-end="url(#arr)"/><text x="460" y="180" text-anchor="start" font-size="11" class="tr">caducado</text>
+    <line x1="590" y1="122" x2="590" y2="218" class="lr" marker-end="url(#arr)"/><text x="598" y="180" text-anchor="start" font-size="11" class="tr">otro emisor o aud</text>
+    <rect x="110" y="220" width="560" height="50" rx="5" class="ac"/><text x="390" y="242" class="b">401 · WWW-Authenticate: Bearer error="invalid_token"</text><text x="390" y="259" font-size="11" class="tm">cuerpo Problem Details (RFC 9457)</text>
+    <line x1="884" y1="138" x2="884" y2="218" class="lr" marker-end="url(#arr)"/><text x="876" y="180" text-anchor="end" font-size="11" class="tr">falta scope</text>
+    <rect x="790" y="220" width="170" height="50" rx="5" class="ac"/><text x="875" y="242" class="b">403</text><text x="875" y="259" font-size="11" class="tm">insufficient_scope</text>
+   </g>
+  </svg>
+ </figure>
+ <div class="cols" style="grid-template-columns:minmax(0,1fr) minmax(0,1.25fr) minmax(0,1fr)">
+  <div>
+   <h3>application.yml</h3>
+<pre>spring.security.oauth2.resourceserver.jwt:
+  issuer-uri: ${ISSUER_URI}
+  audiences: persons-api</pre>
+   <p>En Docker, el <code>iss</code> es <code>localhost:8081</code> (lo que ve el navegador), pero las claves se bajan por la red interna: <code>keycloak:8080/…/certs</code>.</p>
+  </div>
+  <div>
+   <h3>SecurityConfig</h3>
+<pre>.requestMatchers(EndpointRequest.to("health")).permitAll()
+.requestMatchers(GET, "/api/**")
+    .hasAuthority("SCOPE_persons.read")
+.requestMatchers("/api/**")
+    .hasAuthority("SCOPE_persons.write")
+.oauth2ResourceServer(o -&gt; o.jwt(jwt -&gt; { }))</pre>
+  </div>
+  <div>
+   <h3>Qué no hace la API</h3>
+   <ul>
+    <li>No llama a Keycloak por petición: el JWKS va en caché y se repide ante un <code>kid</code> nuevo.</li>
+    <li>No sabe si la sesión se cerró: el access vale hasta su <code>exp</code> (300 s).</li>
+    <li>Sin HttpSession ni CSRF: <code>STATELESS</code>.</li>
+   </ul>
+  </div>
+ </div>
+ <p class="src">Repositorio: <code>SecurityConfig.java</code>, <code>application.yml</code>, <code>docker-compose.yml</code>. Margen de 60 s: valor por defecto de <code>JwtTimestampValidator</code>.</p>
+</div>
+</section>
+
+<!-- Renovación -->
+<section class="slide" id="renovacion" aria-roledescription="diapositiva" aria-label="Renovación con refresh token">
+<div class="fr">
+ <span class="tab">Renovación</span>
+ <h2>Cada refresh comprueba que la sesión de Keycloak sigue viva, emite un access nuevo y alarga la sesión hasta su máximo</h2>
+ <figure class="dia w72">
+  <svg viewBox="0 0 960 200" role="img" aria-label="Línea de tiempo: access tokens de 5 minutos encadenados dentro de una sesión que expira tras 30 minutos sin refrescar o a las 10 horas como máximo">
+   <text x="920" y="24" font-size="12" text-anchor="end" class="b tr">SSO Session Max · 10 h → login de nuevo</text>
+   <path d="M920 30V60" class="lr" stroke-width="1.4"/>
+   <text x="142" y="36" font-size="11" text-anchor="middle" class="tr">401 o exp − 30 s → refresh</text>
+   <path d="M142 42V58" class="lr" marker-end="url(#arr)"/>
+   <rect x="40" y="62" width="96" height="26" rx="3" class="fr2"/><text x="88" y="80" font-size="12" text-anchor="middle" class="tw b">access 5 min</text>
+   <rect x="146" y="62" width="96" height="26" rx="3" class="fr2"/><text x="194" y="80" font-size="12" text-anchor="middle" class="tw b">access nuevo</text>
+   <rect x="252" y="62" width="96" height="26" rx="3" class="fr2"/><text x="300" y="80" font-size="12" text-anchor="middle" class="tw b">access nuevo</text>
+   <text x="560" y="81" font-size="15" text-anchor="middle" class="tr b">· · ·</text>
+   <rect x="812" y="62" width="96" height="26" rx="3" class="fr2"/><text x="860" y="80" font-size="12" text-anchor="middle" class="tw b">último</text>
+   <rect x="40" y="110" width="880" height="26" rx="3" class="fs"/><text x="52" y="128" font-size="12" class="tw b">sesión de usuario (sid) · cada refresh reinicia la ventana de inactividad de 30 min (SSO Session Idle)</text>
+   <line x1="40" y1="160" x2="920" y2="160" class="ln"/>
+   <g font-size="12" class="tm"><text x="40" y="182">login</text><text x="136" y="182" text-anchor="middle">5 min</text><text x="242" y="182" text-anchor="middle">10 min</text><text x="920" y="182" text-anchor="end">10 h</text></g>
+  </svg>
+  <figcaption>Tras 30 min sin refrescar, la sesión caduca y el refresh da 400 invalid_grant. 300 s, 30 min y 10 h: valores por defecto del realm.</figcaption>
+ </figure>
+ <div class="cols" style="grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,1fr)">
+  <div>
+   <h3>Lo que hace Keycloak con grant_type=refresh_token</h3>
+   <ol style="margin:0;padding-left:1.2em">
+    <li>Autentica al cliente; el refresh debe ser suyo (<code>azp</code>).</li>
+    <li>Verifica la firma HS512 y el <code>exp</code>.</li>
+    <li>Busca la sesión por <code>sid</code>: si se cerró → <code>invalid_grant</code>.</li>
+    <li>Comprueba que el usuario sigue activo.</li>
+    <li>Repite scopes y mappers: los cambios aparecen aquí.</li>
+    <li>Firma access y refresh nuevos y reinicia la inactividad.</li>
+   </ol>
+  </div>
+  <div>
+   <h3>Desde el front o la app</h3>
+<pre>POST …/openid-connect/token
+grant_type=refresh_token
+client_id=persons-web
+refresh_token=eyJhbGciOiJIUzUxMiIs…</pre>
+   <p>Renueva antes del <code>exp</code> o tras un 401, un solo refresh a la vez; si falla, al login. client_credentials no tiene refresh: pide otro token.</p>
+  </div>
+  <div>
+   <h3>Rotación</h3>
+   <p>Siempre llega un refresh nuevo, pero por defecto el anterior <b>sigue valiendo</b>. Con <i>Revoke Refresh Token</i> y <i>Max reuse 0</i>, uno ya usado se rechaza.</p>
+  </div>
+ </div>
+ <p class="src">Comprobado en la demo: <code>refresh_expires_in</code> = 1800 y «Refrescar token» recibe un refresh distinto.</p>
+</div>
+</section>
+
+<!-- Administración -->
+<section class="slide" id="administracion" aria-roledescription="diapositiva" aria-label="Administración y revocación">
+<div class="fr">
+ <span class="tab">Administración y revocación</span>
+ <h2>Keycloak revoca sesiones y refresh tokens al instante, pero un access ya emitido vive hasta su exp porque la API no pregunta</h2>
+ <div class="cols" style="grid-template-columns:minmax(0,1.75fr) minmax(0,1fr)">
+  <table class="t stack">
+   <thead><tr><th>Acción</th><th>Dónde</th><th>Refresh y sesión</th><th>Access ya emitido</th></tr></thead>
+   <tbody>
+    <tr><td><b>Logout</b></td><td><code>/logout</code> desde el front</td><td>Sesión borrada: <code>invalid_grant</code></td><td>Vale hasta 300 s</td></tr>
+    <tr><td><b>Revocar un token</b></td><td><code>POST /revoke</code> (RFC 7009)</td><td>Ese refresh u offline muere</td><td>Vale hasta 300 s</td></tr>
+    <tr><td><b>Cerrar sesiones</b></td><td>Users › Sessions o Admin API</td><td>Todas cerradas</td><td>Vale hasta 300 s</td></tr>
+    <tr><td><b>Desactivar usuario</b></td><td>Users › Enabled: off</td><td>Sin login ni refresh</td><td>Vale hasta 300 s</td></tr>
+    <tr><td><b>Cambiar scopes</b></td><td>Clients › Client scopes</td><td>Aplica en el siguiente refresh</td><td>Scopes antiguos</td></tr>
+    <tr><td><b>Rotar clave</b></td><td>Realm settings › Keys</td><td>Sin efecto</td><td class="s">Vale si la vieja queda pasiva; Spring repide el JWKS</td></tr>
+    <tr><td><b>Borrar clave vieja</b></td><td>Realm settings › Keys</td><td>Sin efecto</td><td class="r">Los firmados con ella dan 401</td></tr>
+   </tbody>
+  </table>
+  <div>
+   <h3>Desde la línea de comandos</h3>
+<pre><span class="c"># tras kcadm.sh config credentials</span>
+kcadm.sh update users/$ID -r persons \
+  -s enabled=false
+kcadm.sh create users/$ID/logout -r persons</pre>
+   <h3>Tiempos en el realm</h3>
+<pre>"accessTokenLifespan": 300,
+"ssoSessionIdleTimeout": 1800,
+"ssoSessionMaxLifespan": 36000,
+"revokeRefreshToken": true,
+"refreshTokenMaxReuse": 0</pre>
+   <p class="note">Los tres primeros son los valores por defecto; los dos últimos activan la rotación estricta (no están en la demo).</p>
+  </div>
+ </div>
+ <p class="src">Si hace falta cortar un access al instante, la API tendría que preguntar a <code>/token/introspect</code> en cada petición, a cambio de una llamada a Keycloak por request.</p>
+</div>
+</section>
+
+<!-- Producción -->
+<section class="slide" id="produccion" aria-roledescription="diapositiva" aria-label="Antes de producción">
+<div class="fr">
+ <span class="tab">Antes de producción</span>
+ <h2>La demo enseña bien el modelo, pero toma seis atajos que en producción hay que deshacer</h2>
+ <div class="cols" style="grid-template-columns:minmax(0,1.7fr) minmax(0,1fr)">
+  <div>
+   <ul class="risk">
+    <li><b class="r">Login con contraseña en el cliente.</b> <code>persons-cli</code> usa el grant password, que el borrador de OAuth 2.1 elimina: la app ve la contraseña y no hay MFA ni SSO. <span class="s">Arreglo: cliente público <code>persons-web</code> con Authorization Code + PKCE.</span></li>
+    <li><b class="r">Secretos en el repositorio.</b> <code>persons-realm.json</code> trae los client secrets y la contraseña de <code>demo</code>. <span class="s">Arreglo: secretos inyectados y sin usuarios de prueba.</span></li>
+    <li><b class="r">Keycloak en <code>start-dev</code>.</b> HTTP y H2 dentro del contenedor: al recrearlo cambian las claves y todos los tokens dan 401 (pasó tras el rebuild). <span class="s">Arreglo: <code>start</code> con TLS, PostgreSQL y <code>KC_HOSTNAME</code> público.</span></li>
+    <li><b class="r">Tokens de usuario sin <code>sub</code>.</b> El realm no define el scope <code>basic</code>, así que la API no sabe qué usuario llama. <span class="s">Arreglo: añadir <code>basic</code> y, si hace falta, <code>profile</code> y <code>email</code>.</span></li>
+    <li><b class="r">Refresh reutilizable.</b> Un refresh robado vale hasta que caduque la sesión. <span class="s">Arreglo: <i>Revoke Refresh Token</i> con reuse 0.</span></li>
+    <li><b class="r">Ventana de 300 s tras revocar.</b> <span class="s">Arreglo: access corto e introspección en operaciones críticas.</span></li>
+   </ul>
+  </div>
+  <div>
+   <h3>Ya está bien resuelto</h3>
+   <ul class="chk">
+    <li>Firma asimétrica RS256 con <code>kid</code></li>
+    <li>La API comprueba <code>iss</code> y <code>aud</code></li>
+    <li>Scopes distintos para leer y escribir</li>
+    <li>Access de 5 minutos</li>
+    <li>API sin estado, sin CSRF ni sesión</li>
+    <li>401 y 403 en Problem Details y en el log</li>
+    <li>Health público y todo lo demás protegido</li>
+   </ul>
+   <p class="big" style="margin-top:.6em">PKCE</p>
+   <p>Si solo cambias una cosa para front y móvil: Authorization Code + PKCE con un cliente público.</p>
+  </div>
+ </div>
+ <p class="src">Análisis propio de la rama feature/person-api-jwt-keycloak-loki (v1.0.2). Recomendaciones: OAuth 2.0 Security Best Current Practice (RFC 9700) y documentación de Keycloak 26.</p>
+</div>
+</section>
+
+</main>
+
+<nav class="nav" aria-label="Navegación de diapositivas">
+ <button id="prev" type="button" aria-label="Diapositiva anterior">←</button>
+ <span id="cnt" aria-live="polite">1 / 10</span>
+ <button id="next" type="button" aria-label="Diapositiva siguiente">→</button>
+ <button id="fs" type="button">Pantalla completa</button>
+</nav>
+
+<script>
+{
+ const deck = document.getElementById('deck');
+ const slides = [...deck.querySelectorAll('.slide')];
+ const cnt = document.getElementById('cnt');
+ const calm = matchMedia('(prefers-reduced-motion: reduce)');
+ let cur = 0;
+ const show = i => {
+  cur = i;
+  cnt.textContent = (i + 1) + ' / ' + slides.length + ' · ' + slides[i].getAttribute('aria-label');
+ };
+ const go = (i, instant) => {
+  i = Math.max(0, Math.min(slides.length - 1, i));
+  deck.scrollTo({left: slides[i].offsetLeft, behavior: instant || calm.matches ? 'auto' : 'smooth'});
+  show(i);
+ };
+ const seen = new IntersectionObserver(es => {
+  for (const e of es) if (e.isIntersecting) {
+   show(slides.indexOf(e.target));
+   try { history.replaceState(null, '', '#' + e.target.id); } catch (_) {}
+  }
+ }, {root: deck, threshold: 0.6});
+ slides.forEach(s => seen.observe(s));
+ const fromHash = instant => {
+  const i = slides.findIndex(s => '#' + s.id === location.hash);
+  if (i >= 0) go(i, instant);
+ };
+ addEventListener('hashchange', () => fromHash(false));
+ document.getElementById('prev').addEventListener('click', () => go(cur - 1));
+ document.getElementById('next').addEventListener('click', () => go(cur + 1));
+ document.getElementById('fs').addEventListener('click', () => {
+  const d = document;
+  try {
+   const p = d.fullscreenElement ? d.exitFullscreen() : d.documentElement.requestFullscreen();
+   if (p && p.catch) p.catch(() => {});
+  } catch (_) {}
+ });
+ addEventListener('keydown', e => {
+  if (e.altKey || e.ctrlKey || e.metaKey) return;
+  const k = e.key;
+  if (k === 'ArrowRight' || k === 'PageDown' || (k === ' ' && !e.shiftKey)) { e.preventDefault(); go(cur + 1); }
+  else if (k === 'ArrowLeft' || k === 'PageUp' || (k === ' ' && e.shiftKey)) { e.preventDefault(); go(cur - 1); }
+  else if (k === 'Home') { e.preventDefault(); go(0); }
+  else if (k === 'End') { e.preventDefault(); go(slides.length - 1); }
+ });
+ const keep = new ResizeObserver(() => { deck.scrollLeft = slides[cur].offsetLeft; });
+ keep.observe(deck);
+ show(0);
+ fromHash(true);
+}
+</script>
+</body>
+</html>

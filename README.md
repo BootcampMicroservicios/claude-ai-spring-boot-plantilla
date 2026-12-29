@@ -61,7 +61,8 @@ curl -s http://localhost:8081/realms/persons/protocol/openid-connect/token \
 ```
 
 Keycloak imports the realm only when it does not exist yet: recreate the container to pick up realm changes
-(`docker compose up -d --force-recreate keycloak`).
+(`docker compose down && skaffold build --cache-artifacts=false`; with podman-compose, recreating
+only the keycloak service fails because the app depends on it).
 
 | Method | Path | Notes |
 |--------|------|-------|

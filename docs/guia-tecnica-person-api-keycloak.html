@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Guía técnica Person API Keycloak</title>
-<meta name="claude:search" content="Presentación apaisada de doce diapositivas: guía técnica para preparar el entorno, configurar, desplegar con Skaffold sobre Docker Compose o Podman, ejecutar paso a paso y probar una API REST de Spring Boot protegida con JWT emitidos por Keycloak, con logs en Grafana Loki y dashboard en Grafana. Incluye comandos, diagramas, pruebas con Maven, Postman y CircleCI, y dos tablas de lecciones aprendidas con síntoma, causa y solución.">
+<meta name="claude:search" content="Presentación apaisada de catorce diapositivas: guía técnica para preparar el entorno, configurar, desplegar con Skaffold sobre Docker Compose o Podman, ejecutar paso a paso y probar una API REST de Spring Boot protegida con JWT emitidos por Keycloak, con logs en Grafana Loki y dashboard en Grafana. Incluye comandos, diagramas, pruebas con Maven, Postman y CircleCI, el login de usuario con refresh token y tres tablas de lecciones aprendidas con síntoma, causa y solución.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Source+Serif+4:opsz,wght@8..60,600&family=Inter:wght@400;600;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
@@ -114,7 +114,7 @@ ol.steps{margin:0;padding-left:1.3em}ol.steps li{margin-bottom:.35em}ol.steps pr
   <div>
    <h1>Person API con Keycloak: preparar, configurar, desplegar con Skaffold, ejecutar y probar</h1>
    <p class="lead" style="margin-top:1.1em">Keycloak emite los JWT, la API de Spring Boot los valida como resource server, los logs van a Loki y Grafana los muestra por nivel. Skaffold construye la imagen y levanta todo en Docker Compose con un solo comando.</p>
-   <p class="note">Rama <code>feature/person-api-jwt-keycloak-loki</code> (commit <code>db12c2a</code>). Ensayado de punta a punta con Podman 5.7, podman-compose y Skaffold 2.26: build, despliegue, colección de Postman y <code>mvn verify</code>.</p>
+   <p class="note">Rama <code>feature/person-api-jwt-keycloak-loki</code> (v1.0.2, commit <code>f12b916</code>). Ensayado de punta a punta con Podman 5.7, podman-compose y Skaffold 2.26: build, despliegue, colección de Postman, login con refresh token y <code>mvn verify</code>.</p>
   </div>
   <figure>
    <svg viewBox="0 0 600 420" role="img" aria-label="Skaffold construye la imagen y su hook levanta app, Keycloak, Loki y Grafana en Compose; el cliente pide el token a Keycloak y llama a la API con Bearer">
@@ -153,7 +153,7 @@ ol.steps{margin:0;padding-left:1.3em}ol.steps li{margin-bottom:.35em}ol.steps pr
     <text x="504" y="337" font-size="11">LogQL</text>
     <rect x="12" y="150" width="124" height="62" class="bx" rx="6"/>
     <text x="74" y="176" font-size="13" text-anchor="middle" class="b">curl · Postman</text>
-    <text x="74" y="194" font-size="11" text-anchor="middle" class="tm">client_credentials</text>
+    <text x="74" y="194" font-size="11" text-anchor="middle" class="tm">cliente · usuario demo</text>
     <line x1="136" y1="181" x2="176" y2="181" class="ln" marker-end="url(#ar)"/>
     <text x="156" y="173" font-size="11" text-anchor="middle">token</text>
     <path d="M74 212V287H176" class="ln" marker-end="url(#ar)"/>
@@ -169,7 +169,7 @@ ol.steps{margin:0;padding-left:1.3em}ol.steps li{margin-bottom:.35em}ol.steps pr
   <a href="#preparar"><b>Preparar</b><span>Podman, Skaffold oficial, JDK 25</span></a>
   <a href="#configurar"><b>Configurar</b><span>issuer, audiencia y realm</span></a>
   <a href="#desplegar"><b>Desplegar</b><span>skaffold build</span></a>
-  <a href="#ejecutar"><b>Ejecutar</b><span>token y CRUD</span></a>
+  <a href="#ejecutar"><b>Ejecutar</b><span>token, refresh y CRUD</span></a>
   <a href="#automaticas"><b>Probar</b><span>mvn verify y Newman</span></a>
   <a href="#lecciones-entorno"><b>Lecciones</b><span>lo que falló y su arreglo</span></a>
  </nav>
@@ -277,10 +277,11 @@ KC_HOSTNAME: http://localhost:8081</pre>
    <table class="t">
     <tbody>
      <tr><td><b>Realm</b></td><td><code>keycloak/persons-realm.json</code>, importado al arrancar (<code>start-dev --import-realm</code>)</td></tr>
-     <tr><td><b>Clientes</b></td><td><code>persons-reader</code> → scope <code>persons.read</code><br><code>persons-writer</code> → <code>persons.read</code> y <code>persons.write</code><br>Secreto: <code>&lt;cliente&gt;-secret</code></td></tr>
+     <tr><td><b>Clientes</b></td><td><code>persons-reader</code> → scope <code>persons.read</code><br><code>persons-writer</code> → <code>persons.read</code> y <code>persons.write</code><br><code>persons-cli</code> → los dos scopes, solo login con contraseña<br>Secreto: <code>&lt;cliente&gt;-secret</code></td></tr>
+     <tr><td><b>Usuario</b></td><td><code>demo</code> / <code>demo-password</code>, para probar el refresh token</td></tr>
      <tr><td><b>Audiencia</b></td><td>Mapper que añade <code>aud: persons-api</code>; la API exige esa audiencia</td></tr>
      <tr><td><b>Permisos</b></td><td><code>GET /api/**</code> pide <code>SCOPE_persons.read</code>; el resto, <code>SCOPE_persons.write</code>; solo <code>/actuator/health</code> es público</td></tr>
-     <tr><td><b>Token</b></td><td>Dura 300 s (valor por defecto de Keycloak)</td></tr>
+     <tr><td><b>Tokens</b></td><td>Access: 300 s. Refresh: 1800 s, y solo con usuario (valores por defecto de Keycloak)</td></tr>
      <tr><td><b>App</b></td><td>Perfil <code>loki</code>, H2 en memoria, Flyway con <code>ddl-auto: validate</code>, hilos virtuales, páginas de hasta 100</td></tr>
      <tr><td><b>Grafana</b></td><td><code>admin</code> / <code>${GRAFANA_ADMIN_PASSWORD:-admin}</code></td></tr>
     </tbody>
@@ -428,6 +429,62 @@ c -H "$H" localhost:8080/api/v1/persons/999999                     <span class="
 </div>
 </section>
 
+<!-- Refresh token -->
+<section class="slide" id="refresh" aria-roledescription="diapositiva" aria-label="Login de usuario y refresh token">
+<div class="fr">
+ <span class="tab">Probar · Refresh token</span>
+ <h2>El refresh token solo aparece cuando inicia sesión un usuario: con client_credentials el cliente simplemente pide otro token</h2>
+ <div class="cols" style="grid-template-columns:minmax(0,1.45fr) minmax(0,1fr)">
+  <div>
+<pre><span class="c"># 1. login del usuario demo (grant password, solo para la demo)</span>
+KC=localhost:8081/realms/persons/protocol/openid-connect/token
+R=$(curl -s $KC -d grant_type=password \
+  -d client_id=persons-cli -d client_secret=persons-cli-secret \
+  -d username=demo -d password=demo-password)
+echo "$R" | jq '{expires_in, refresh_expires_in}'   <span class="c"># 300 y 1800</span>
+
+<span class="c"># 2. canjear el refresh por un access nuevo, sin contraseña</span>
+R2=$(curl -s $KC -d grant_type=refresh_token \
+  -d client_id=persons-cli -d client_secret=persons-cli-secret \
+  -d refresh_token="$(echo "$R" | jq -r .refresh_token)")
+
+<span class="c"># 3. la API acepta el token renovado</span>
+curl -s -o /dev/null -w '%{http_code}\n' localhost:8080/api/v1/persons \
+  -H "Authorization: Bearer $(echo "$R2" | jq -r .access_token)"   <span class="c"># 200</span></pre>
+   <figure class="dia">
+    <svg viewBox="0 0 640 92" role="img" aria-label="Access tokens de 5 minutos encadenados dentro de una sesión de 30 minutos que cada refresh reinicia">
+     <rect x="0" y="6" width="120" height="24" rx="3" class="fr2"/><text x="60" y="23" font-size="12" text-anchor="middle" class="tw b">access 5 min</text>
+     <rect x="128" y="6" width="120" height="24" rx="3" class="fr2"/><text x="188" y="23" font-size="12" text-anchor="middle" class="tw b">access nuevo</text>
+     <rect x="256" y="6" width="120" height="24" rx="3" class="fr2"/><text x="316" y="23" font-size="12" text-anchor="middle" class="tw b">access nuevo</text>
+     <text x="420" y="23" font-size="14" text-anchor="middle" class="tr b">· · ·</text>
+     <rect x="0" y="40" width="640" height="24" rx="3" class="fs"/><text x="10" y="57" font-size="12" class="tw b">sesión del usuario · cada refresh reinicia los 30 min de inactividad · máximo 10 h</text>
+     <text x="0" y="84" font-size="11" class="tm">login</text><text x="640" y="84" font-size="11" text-anchor="end" class="tm">30 min sin refrescar → 400 invalid_grant → login de nuevo</text>
+    </svg>
+   </figure>
+  </div>
+  <div>
+   <h3>Qué grant da refresh</h3>
+   <table class="t">
+    <tbody>
+     <tr><td><b>client_credentials</b></td><td>No. El cliente tiene su secreto y pide otro token (<code>refresh_expires_in: 0</code>)</td></tr>
+     <tr><td><b>password</b></td><td>Sí: <code>persons-cli</code> con el usuario <code>demo</code></td></tr>
+     <tr><td><b>authorization_code</b></td><td>Sí: el flujo correcto para un front o una app, con PKCE (no configurado en la demo)</td></tr>
+    </tbody>
+   </table>
+   <h3 style="margin-top:.8em">Errores esperados</h3>
+   <table class="t">
+    <tbody>
+     <tr><td><b class="r">400</b></td><td><code>invalid_grant</code>: contraseña mala, refresh inválido o sesión caducada</td></tr>
+     <tr><td><b class="r">400</b></td><td><code>unauthorized_client</code>: <code>persons-writer</code> no admite contraseña</td></tr>
+    </tbody>
+   </table>
+   <p class="note" style="margin-top:.6em">Cada refresh devuelve un refresh nuevo: guarda siempre el último. Keycloak 26 responde 400, no 401, a una contraseña incorrecta.</p>
+  </div>
+ </div>
+ <p class="src">Fuente: keycloak/persons-realm.json (v1.0.2), README › Refresh tokens. Probado en esta sesión contra el stack real y con la colección (carpetas 2 y 4).</p>
+</div>
+</section>
+
 <!-- Pruebas automáticas -->
 <section class="slide" id="automaticas" aria-roledescription="diapositiva" aria-label="Pruebas automatizadas">
 <div class="fr">
@@ -450,11 +507,11 @@ c -H "$H" localhost:8080/api/v1/persons/999999                     <span class="
   </div>
   <div>
    <h3>Colección Postman / Newman</h3>
-   <p class="big">23 requests</p>
-   <p>Salud, tokens de los dos clientes, CRUD, los siete errores esperados, limpieza y consultas a Loki. Guarda los tokens en variables y genera un email único en cada ejecución.</p>
+   <p class="big">29 requests</p>
+   <p>Salud, tokens de los dos clientes, login de <code>demo</code> y refresco, CRUD, diez errores esperados, limpieza y consultas a Loki. Guarda los tokens en variables y genera un email único en cada ejecución.</p>
 <pre>npx -y newman@6 run postman/\
 person-api-keycloak.postman_collection.json</pre>
-   <p class="note">Ensayada: 25 comprobaciones, 0 fallos. En Postman: Import y Run collection. En Insomnia: Import → From File.</p>
+   <p class="note">Ensayada sin la carpeta Loki: 24 requests, 38 comprobaciones, 0 fallos. En Postman: Import y Run collection. En Insomnia: Import → From File.</p>
   </div>
   <div>
    <h3>CircleCI</h3>
@@ -581,13 +638,33 @@ docker compose down              <span class="c"># borra logs y dashboards</span
 </div>
 </section>
 
+<!-- Lecciones 3 -->
+<section class="slide" id="lecciones-tokens" aria-roledescription="diapositiva" aria-label="Lecciones aprendidas: tokens y rebuild">
+<div class="fr">
+ <span class="tab">Lecciones aprendidas · Tokens y rebuild</span>
+ <h2>Lo que pasa con los tokens cuando cambias el realm o reconstruyes el stack</h2>
+ <table class="t stack">
+  <thead><tr><th>Síntoma</th><th>Causa</th><th>Solución</th></tr></thead>
+  <tbody>
+   <tr><td>La respuesta de <code>/token</code> no trae <code>refresh_token</code></td><td>Grant <code>client_credentials</code>: el estándar no emite refresh para máquina a máquina</td><td>Pedir otro token; para ver el refresh, login del usuario <code>demo</code> con <code>persons-cli</code></td></tr>
+   <tr><td>El usuario <code>demo</code> no existe tras actualizar la rama</td><td>Keycloak solo importa el realm si aún no existe</td><td><code>docker compose down &amp;&amp; skaffold build --cache-artifacts=false</code>; con Podman, recrear solo keycloak falla porque la app depende de él</td></tr>
+   <tr><td>401 en todas las peticiones justo después de un rebuild</td><td>Keycloak se recreó con claves de firma nuevas: los tokens guardados ya no verifican</td><td>Volver a pedir los tokens (carpeta 2 de la colección)</td></tr>
+   <tr><td>«Timeout was reached» en Insomnia tras <code>skaffold build</code></td><td>El hook recrea los contenedores y la app tarda unos 17 s; con Podman el puerto acepta conexiones antes</td><td><code>until curl -sf localhost:8080/actuator/health; do sleep 2; done</code></td></tr>
+   <tr><td><code>skaffold build</code> parece parado en <code>dependency:go-offline</code></td><td>Cambió <code>pom.xml</code> y Maven descarga todo de nuevo; <code>-q</code> oculta el progreso</td><td>Esperar (3 a 8 min); comprobar que hay tráfico de red</td></tr>
+   <tr><td>Contraseña incorrecta da 400 y no 401</td><td>Keycloak 26 responde <code>invalid_grant</code> con 400, como dice OAuth 2.0</td><td>Esperar 400 en las pruebas</td></tr>
+  </tbody>
+ </table>
+ <p class="src">Recogido de los errores y dudas de esta sesión al probar el refresh token y la v1.0.2.</p>
+</div>
+</section>
+
 </main>
 
 
 
 <nav class="nav" aria-label="Navegación de diapositivas">
  <button id="prev" type="button" aria-label="Diapositiva anterior">←</button>
- <span id="cnt" aria-live="polite">1 / 9</span>
+ <span id="cnt" aria-live="polite">1 / 14</span>
  <button id="next" type="button" aria-label="Diapositiva siguiente">→</button>
  <button id="fs" type="button">Pantalla completa</button>
 </nav>
