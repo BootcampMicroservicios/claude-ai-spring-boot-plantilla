@@ -57,6 +57,30 @@
       "value": ""
     },
     {
+      "key": "cliClientId",
+      "value": "persons-cli"
+    },
+    {
+      "key": "cliClientSecret",
+      "value": "persons-cli-secret"
+    },
+    {
+      "key": "demoUser",
+      "value": "demo"
+    },
+    {
+      "key": "demoPassword",
+      "value": "demo-password"
+    },
+    {
+      "key": "userToken",
+      "value": ""
+    },
+    {
+      "key": "refreshToken",
+      "value": ""
+    },
+    {
       "key": "personId",
       "value": ""
     },
@@ -222,6 +246,149 @@
                   "pm.collectionVariables.set('readerToken', body.access_token);",
                   "pm.test('Devuelve un Bearer token', () => pm.expect(body.token_type).to.match(/bearer/i));",
                   "console.log('scope:', body.scope, '| expira en (s):', body.expires_in);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Login usuario demo (password, con refresh token)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{cliClientId}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{cliClientSecret}}"
+                },
+                {
+                  "key": "username",
+                  "value": "{{demoUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{demoPassword}}"
+                }
+              ]
+            },
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "description": "Flujo Resource Owner Password del usuario `demo` con el cliente `persons-cli` (solo para demo: en producción se usa authorization_code). Al haber un usuario, Keycloak sí devuelve `refresh_token`. Guarda ambos tokens en `userToken` y `refreshToken`."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Incluye refresh_token', () => pm.expect(body.refresh_token).to.be.a('string').and.not.empty);",
+                  "pm.test('refresh_expires_in > 0', () => pm.expect(body.refresh_expires_in).to.be.above(0));",
+                  "pm.collectionVariables.set('userToken', body.access_token);",
+                  "pm.collectionVariables.set('refreshToken', body.refresh_token);",
+                  "console.log('access expira en (s):', body.expires_in, '| refresh expira en (s):', body.refresh_expires_in);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Refrescar token (grant refresh_token)",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{cliClientId}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{cliClientSecret}}"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "{{refreshToken}}"
+                }
+              ]
+            },
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "description": "Canjea el `refreshToken` por un access token nuevo sin volver a enviar usuario y contraseña. Keycloak rota el refresh token: guarda el nuevo."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Devuelve un access token nuevo', () => pm.expect(body.access_token).to.not.eql(pm.collectionVariables.get('userToken')));",
+                  "pm.test('Devuelve un refresh token nuevo', () => pm.expect(body.refresh_token).to.be.a('string').and.not.empty);",
+                  "pm.collectionVariables.set('userToken', body.access_token);",
+                  "pm.collectionVariables.set('refreshToken', body.refresh_token);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "Listar personas con el token refrescado",
+          "request": {
+            "method": "GET",
+            "auth": {
+              "type": "bearer",
+              "bearer": [
+                {
+                  "key": "token",
+                  "value": "{{userToken}}",
+                  "type": "string"
+                }
+              ]
+            },
+            "header": [],
+            "url": "{{baseUrl}}/api/v1/persons?page=0&size=5",
+            "description": "Comprueba que la API acepta el token obtenido con el refresh token."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('200 OK', () => pm.response.to.have.status(200));"
                 ]
               }
             }
@@ -608,6 +775,164 @@
                 "type": "text/javascript",
                 "exec": [
                   "pm.test('409 Conflict', () => pm.response.to.have.status(409));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 contraseña incorrecta",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{cliClientId}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{cliClientSecret}}"
+                },
+                {
+                  "key": "username",
+                  "value": "{{demoUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "contraseña-incorrecta"
+                }
+              ]
+            },
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "description": "Keycloak rechaza credenciales de usuario incorrectas con 400 invalid_grant (OAuth2 RFC 6749 §5.2)."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('invalid_grant', () => pm.expect(pm.response.json().error).to.eql('invalid_grant'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 refresh token inválido",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "refresh_token"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{cliClientId}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{cliClientSecret}}"
+                },
+                {
+                  "key": "refresh_token",
+                  "value": "no-es-un-token"
+                }
+              ]
+            },
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "description": "Un refresh token manipulado o caducado no se puede canjear."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 Bad Request', () => pm.response.to.have.status(400));",
+                  "pm.test('invalid_grant', () => pm.expect(pm.response.json().error).to.eql('invalid_grant'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "400 cliente sin password grant",
+          "request": {
+            "method": "POST",
+            "auth": {
+              "type": "noauth"
+            },
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/x-www-form-urlencoded"
+              }
+            ],
+            "body": {
+              "mode": "urlencoded",
+              "urlencoded": [
+                {
+                  "key": "grant_type",
+                  "value": "password"
+                },
+                {
+                  "key": "client_id",
+                  "value": "{{writerClientId}}"
+                },
+                {
+                  "key": "client_secret",
+                  "value": "{{writerClientSecret}}"
+                },
+                {
+                  "key": "username",
+                  "value": "{{demoUser}}"
+                },
+                {
+                  "key": "password",
+                  "value": "{{demoPassword}}"
+                }
+              ]
+            },
+            "url": "{{keycloakUrl}}/realms/{{realm}}/protocol/openid-connect/token",
+            "description": "`persons-writer` solo admite client_credentials: no puede pedir tokens de usuario."
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('400 o 401', () => pm.expect(pm.response.code).to.be.oneOf([400, 401]));",
+                  "pm.test('unauthorized_client', () => pm.expect(pm.response.json().error).to.eql('unauthorized_client'));"
                 ]
               }
             }

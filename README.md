@@ -1,4 +1,4 @@
-# Person REST API (v1.0.1)
+# Person REST API (v1.0.2)
 
 Spring Boot 4.2 / Java 25 API secured as an OAuth2 resource server (JWT from Keycloak), with H2 in memory, logs in Loki and a Grafana dashboard. The plugin documentation follows [below](#spring-boot-plugin-for-claude-code-v121).
 
@@ -41,6 +41,27 @@ curl http://localhost:8080/api/v1/persons -H "Authorization: Bearer $TOKEN"
 |--------|--------|--------|
 | `persons-reader` | `persons.read` | GET |
 | `persons-writer` | `persons.read`, `persons.write` | GET, POST, PUT, DELETE |
+| `persons-cli` (user `demo` / `demo-password`) | `persons.read`, `persons.write` | GET, POST, PUT, DELETE |
+
+### Refresh tokens
+
+The `client_credentials` grant never returns a `refresh_token`: the client just asks again with its secret.
+Refresh tokens only exist when a user signs in. For the demo, `persons-cli` allows the password grant
+(use `authorization_code` in production):
+
+```bash
+R=$(curl -s http://localhost:8081/realms/persons/protocol/openid-connect/token \
+  -d grant_type=password -d client_id=persons-cli -d client_secret=persons-cli-secret \
+  -d username=demo -d password=demo-password)
+echo "$R" | jq '{expires_in, refresh_expires_in}'   # 300 and 1800
+
+curl -s http://localhost:8081/realms/persons/protocol/openid-connect/token \
+  -d grant_type=refresh_token -d client_id=persons-cli -d client_secret=persons-cli-secret \
+  -d refresh_token="$(echo "$R" | jq -r .refresh_token)" | jq -r .access_token
+```
+
+Keycloak imports the realm only when it does not exist yet: recreate the container to pick up realm changes
+(`docker compose up -d --force-recreate keycloak`).
 
 | Method | Path | Notes |
 |--------|------|-------|
